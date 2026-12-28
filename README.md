@@ -16,14 +16,13 @@ Sistema completo para coleta, armazenamento e análise de resultados do Jogo do 
 ```
 projetoJogoBicho/
 ├── 📄 README.md                 # Documentação do projeto
-├── 🐍 screenScraping.py         # Script principal (legado)
+├── 🐍 scraper.py               # Scraping do dia + salvamento no banco
+├── 🕷️ scraper_historico.py     # Scraping do arquivo dos últimos dias
 ├── 📄 config.py                 # Configurações e constantes
 ├── 🗄️ database.py              # Módulo de gerenciamento do banco
-├── 🕷️ scraper.py               # Módulo de web scraping
 ├── 🧪 test_funcional.py         # Testes unitários e funcionais
+├── 🏃 runJogoBicho.py           # Pipeline automático (scraping + estatística)
 ├── 📊 estatisticaJogoBiho.ipynb # Análise estatística e visualizações
-├── 🗃️ jogoBichoDB.sql          # Schema do banco de dados
-├── 📄 populate_data.sql         # Dados de exemplo
 ├── 📋 requirements.txt          # Dependências Python
 ├── 🗂️ .gitignore              # Arquivos ignorados pelo Git
 └── 💾 resultados.db             # Banco de dados SQLite (gerado automaticamente)
@@ -59,19 +58,32 @@ pip install -r requirements.txt
 
 ## 🎯 Uso
 
-### Modo de Teste (Padrão)
-Executa o script com dados de teste:
+### Scraping do Dia
+Coleta os resultados de hoje e salva no banco:
 
 ```bash
-python screenScraping.py
+python scraper.py
 ```
 
-### Modo de Scraping
-Coleta dados reais do site:
+### Scraping do Histórico
+Baixa os resultados dos últimos dias do arquivo (`/resultado/`) e atualiza o banco sem duplicar registros:
 
 ```bash
-python screenScraping.py --scraping
+python scraper_historico.py --dias 30   # padrão: 30 dias
 ```
+
+### Pipeline Automático (Scraping + Estatística)
+
+O script `runJogoBicho.py` executa todo o fluxo de uma vez: primeiro roda o scraping e salva os resultados no banco, depois executa o notebook `estatisticaJogoBiho.ipynb` (atualizando as células com as novas saídas).
+
+```bash
+python runJogoBicho.py
+```
+
+Dois detalhes importantes:
+
+- **`nbconvert` e `ipykernel` são necessários**: executar o notebook via linha de comando depende dessas dependências (já incluídas no `requirements.txt`). Se qualquer etapa falhar, o pipeline para com o código de erro — o notebook só é executado se o scraping terminar com sucesso.
+- O pipeline roda `scraper.py` (resultados do dia). Para popular o histórico, execute `scraper_historico.py` separadamente — são fluxos independentes.
 
 ### Usando os Módulos Diretamente
 

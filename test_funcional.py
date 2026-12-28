@@ -1,84 +1,54 @@
 import unittest
 import sqlite3
-import io
-import sys
-import os
-import screenScraping
 
-class TestScreenScrapingFuncional(unittest.TestCase):
+from database import (
+    init_db,
+    insert_datajogo,
+    insert_numero,
+    insert_grupo,
+    fetch_results,
+    fetch_all_results_with_details,
+)
+
+
+class TestDatabase(unittest.TestCase):
     def setUp(self):
         # Cria um banco de dados em memória para cada teste
         self.conn = sqlite3.connect(':memory:')
         self.conn.row_factory = sqlite3.Row
-        screenScraping.init_db(self.conn)
+        init_db(self.conn)
 
     def tearDown(self):
         self.conn.close()
 
-    def test_fluxo_banco_dados(self):
-        """Testa a inserção e recuperação de dados no banco."""
-        
-        # 1. Testar insert_datajogo
-        screenScraping.insert_datajogo(self.conn, '03/01/2026', 'PT')
-        cur = self.conn.execute("SELECT * FROM datajogo")
-        row = cur.fetchone()
-        self.assertIsNotNone(row)
-        self.assertEqual(row['dt_jogo'], '03/01/2026')
-        self.assertEqual(row['sigla_hora'], 'PT')
+    def test_fluxo_insercao_e_consulta(self):
+        """Testa inserir um resultado completo e recuperá-lo com JOIN."""
+        data_id = insert_datajogo(self.conn, '03/01/2026', '14:00', 'PT')
+        result_id = insert_numero(self.conn, data_id, '1234', '234', '34')
+        insert_grupo(self.conn, data_id, result_id, '1º', 'avestruz')
 
-        # 2. Testar insert_numero (versão atual sem data_id)
-        screenScraping.insert_numero(self.conn, '1234', '234', '34')
-        cur = self.conn.execute("SELECT * FROM resultjogo")
-        row = cur.fetchone()
-        self.assertIsNotNone(row)
-        self.assertEqual(row['numMilhar'], '1234')
-        self.assertEqual(row['numCentena'], '234')
+        resultados = fetch_results(self.conn)
+        self.assertEqual(len(resultados), 1)
+        self.assertEqual(resultados[0]['numMilhar'], '1234')
+        self.assertEqual(resultados[0]['numCentena'], '234')
+        self.assertEqual(resultados[0]['numDezena'], '34')
 
-        # 3. Testar insert_grupo (versão atual sem data_id)
-        screenScraping.insert_grupo(self.conn, '1º', 'avestruz')
-        cur = self.conn.execute("SELECT * FROM grupo")
-        row = cur.fetchone()
-        self.assertIsNotNone(row)
-        self.assertEqual(row['premio'], '1º')
-        self.assertEqual(row['animal'], 'avestruz')
+        detalhes = fetch_all_results_with_details(self.conn)
+        self.assertEqual(len(detalhes), 1)
+        self.assertEqual(detalhes[0]['dt_jogo'], '03/01/2026')
+        self.assertEqual(detalhes[0]['sigla_hora'], 'PT')
+        self.assertEqual(detalhes[0]['animal'], 'avestruz')
 
-    def test_fatiaNumero_print(self):
-        """Testa se a função fatiaNumero imprime os dados corretamente."""
-        captured_output = io.StringIO()
-        sys.stdout = captured_output
-        
-        # Simula dados vindos do scraping: ['Texto', 'Milhar - Grupo', 'Bicho']
-        sample_data = [['1º Prêmio', '5678 - 20', 'Peru']]
-        screenScraping.fatiaNumero(sample_data)
-        
-        sys.stdout = sys.__stdout__
-        output = captured_output.getvalue()
-        
-        # Verifica se o output contém o que esperamos
-        self.assertIn("grupo milhar  =>  5678", output)
-        self.assertIn("grupo centena =>  678", output)
-        self.assertIn("grupo Dezena  =>  78", output)
+    def test_multiplos_horarios_mesma_data(self):
+        """Testa que a mesma data pode ter vários horários (PPT, PTM, ...)."""
+        for sigla, horario in [('PPT', '09:30'), ('PTM', '11:30'), ('PT', '14:30')]:
+            data_id = insert_datajogo(self.conn, '03/01/2026', horario, sigla)
+            result_id = insert_numero(self.conn, data_id, '1000', '000', '00')
+            insert_grupo(self.conn, data_id, result_id, '1º', 'touro')
 
-    def test_populate_data_sql(self):
-        """Testa a execução do script populate_data.sql no banco em memória."""
-        sql_file = os.path.join(os.path.dirname(__file__), "populate_data.sql")
-        
-        if not os.path.exists(sql_file):
-            self.skipTest(f"Arquivo {sql_file} não encontrado.")
+        cur = self.conn.execute("SELECT COUNT(*) FROM datajogo")
+        self.assertEqual(cur.fetchone()[0], 3)
 
-        with open(sql_file, 'r', encoding='utf-8') as f:
-            sql_script = f.read()
-            
-        try:
-            self.conn.executescript(sql_script)
-        except sqlite3.Error as e:
-            self.fail(f"Falha ao executar populate_data.sql: {e}")
-
-        # Verifica se os dados foram inseridos nas tabelas
-        for table in ['datajogo', 'resultjogo', 'grupo']:
-            cur = self.conn.execute(f"SELECT COUNT(*) FROM {table}")
-            count = cur.fetchone()[0]
-            self.assertGreater(count, 0, f"A tabela {table} deveria ter registros.")
 
 if __name__ == '__main__':
     unittest.main()
